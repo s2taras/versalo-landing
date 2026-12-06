@@ -10,7 +10,9 @@ One-page landing page for Versalo (fictional), built with Astro. The output is s
 
 ## Deploy
 
-Set `SITE_URL` to the public URL, e.g. `https://versalo-landing.netlify.app`. The canonical link, `og:url` and `og:image` are built from it at build time (see `astro.config.mjs`). Netlify picks up its build settings from `netlify.toml`.
+Live: https://versalo-landing-x0vp.netlify.app (PageSpeed mobile: 100 / 100 / 100 / 100)
+
+Set `SITE_URL` to the public URL, e.g. `https://versalo-landing-x0vp.netlify.app`. The canonical link, `og:url` and `og:image` are built from it at build time (see `astro.config.mjs`). Netlify picks up its build settings from `netlify.toml`.
 
 ## Where the requirements live
 
