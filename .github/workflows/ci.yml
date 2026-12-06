@@ -1,0 +1,53 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Build
+        run: |
+          npm ci
+          npm run build
+
+      - name: Start preview server
+        run: |
+          npx astro preview --port 4321 --host 127.0.0.1 &
+          npx --yes wait-on --timeout 30000 http://127.0.0.1:4321/
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Requirement tests (Playwright, 390px)
+        run: |
+          pip install playwright
+          python -m playwright install --with-deps chromium
+          python tests/verify.py http://127.0.0.1:4321/
+
+      - name: Lighthouse mobile (performance >= 90)
+        run: |
+          npx --yes lighthouse@12 http://127.0.0.1:4321/ --form-factor=mobile --quiet \
+            --chrome-flags="--headless=new --no-sandbox" --output=json --output-path=lh.json
+          python tests/lighthouse_check.py lh.json 0.90
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots-and-lighthouse
+          path: |
+            mobile.png
+            errors.png
+            lh.json

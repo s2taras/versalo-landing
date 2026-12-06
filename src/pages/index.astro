@@ -88,16 +88,30 @@ const benefits = [
           </ul>
         </div>
 
-        <form id="signup-form" class="form" novalidate>
+        <!--
+          Works without JavaScript too: a real POST (never GET, so name/email stay out of URLs) to Netlify Forms,
+          with native required/type=email checks. With JS, the script below takes over (noValidate, inline errors).
+        -->
+        <form id="signup-form" class="form" name="signup" method="post" action="/thanks/"
+              data-netlify="true" netlify-honeypot="company_website">
           <h2>Start your Starter plan</h2>
+          <input type="hidden" name="form-name" value="signup" />
+          <input type="hidden" name="utm_source" />
+          <input type="hidden" name="utm_medium" />
+          <input type="hidden" name="utm_campaign" />
+          <input type="hidden" name="utm_term" />
+          <input type="hidden" name="utm_content" />
+          <p class="hp" aria-hidden="true">
+            <label>Leave this empty <input name="company_website" tabindex="-1" autocomplete="off" /></label>
+          </p>
           <div class="field">
             <label for="name">Name</label>
-            <input id="name" name="name" type="text" autocomplete="name" aria-describedby="name-error" />
+            <input id="name" name="name" type="text" autocomplete="name" required maxlength="100" aria-describedby="name-error" />
             <p class="error" id="name-error" aria-live="polite"></p>
           </div>
           <div class="field">
             <label for="email">Email</label>
-            <input id="email" name="email" type="email" autocomplete="email" inputmode="email" aria-describedby="email-error" />
+            <input id="email" name="email" type="email" autocomplete="email" inputmode="email" required maxlength="254" aria-describedby="email-error" />
             <p class="error" id="email-error" aria-live="polite"></p>
           </div>
           <button class="btn" type="submit">Sign up</button>
@@ -118,6 +132,31 @@ const benefits = [
         var nameInput = document.getElementById('name');
         var emailInput = document.getElementById('email');
         var success = document.getElementById('signup-success');
+        var honeypot = form.elements['company_website'];
+        form.noValidate = true; // JS validation replaces the browser's bubbles
+
+        // --- UTM attribution: first touch wins, kept in localStorage, sent with the lead ---
+        var UTM_KEYS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content'];
+        var STORE_KEY = 'versalo_utm';
+        function readStored() {
+          try { return JSON.parse(localStorage.getItem(STORE_KEY)); } catch (err) { return null; }
+        }
+        var params = new URLSearchParams(location.search);
+        var fromUrl = null;
+        UTM_KEYS.forEach(function (k) {
+          var v = (params.get(k) || '').trim().slice(0, 100);
+          if (v) { fromUrl = fromUrl || {}; fromUrl[k] = v; }
+        });
+        var utm = readStored();
+        if (!utm && fromUrl) {
+          utm = fromUrl;
+          try { localStorage.setItem(STORE_KEY, JSON.stringify(utm)); } catch (err) { /* private mode: still use it for this visit */ }
+        }
+        if (utm) {
+          UTM_KEYS.forEach(function (k) {
+            if (typeof utm[k] === 'string') form.elements[k].value = utm[k].slice(0, 100);
+          });
+        }
         // Pragmatic email check: something@something.tld, no spaces.
         var EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
@@ -142,16 +181,32 @@ const benefits = [
           return ok;
         }
 
+        var submitted = false;
         form.addEventListener('submit', function (e) {
           e.preventDefault();
+          if (submitted) return; // one lead, one event, even on a double submit
           if (!validate()) {
             (form.querySelector('[aria-invalid="true"]') || nameInput).focus();
             return;
           }
+          submitted = true;
+          if (honeypot.value) { success.hidden = false; return; } // bot: look normal, but no lead and no event
+
+          // Build the body before disabling the inputs (disabled fields are left out of FormData).
+          var body = new URLSearchParams(new FormData(form)).toString();
           window.dataLayer = window.dataLayer || [];
           window.dataLayer.push({event: "generate_lead", plan: "starter"});
           form.querySelectorAll('input, button').forEach(function (el) { el.disabled = true; });
           success.hidden = false;
+
+          // Save the lead (Netlify Forms) in the background. The brief defines success as a valid submit shown
+          // without reload, so the UI does not wait on the network; keepalive lets it finish if the user leaves.
+          fetch('/', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: body,
+            keepalive: true
+          }).catch(function () { /* lead capture is best effort on a static host */ });
         });
       })();
     </script>
@@ -177,6 +232,7 @@ const benefits = [
   }
   body { margin: 0; overflow-x: hidden; }
   .wrap { width: 100%; max-width: 1080px; margin: 0 auto; padding: 0 20px; }
+  .hp { display: none; }
   .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
   .top { display: flex; justify-content: space-between; align-items: center; padding-top: 18px; padding-bottom: 18px; }

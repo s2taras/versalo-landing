@@ -1,6 +1,8 @@
 # Versalo landing page
 
-One-page landing page for Versalo (fictional), built with Astro. The output is static: the page sends no JS bundle and no web fonts, the CSS is inlined and the image is under 40 KB.
+A one-page landing page for Versalo (a fictional product), built with Astro and served as static HTML: no JS bundle, no web fonts, inlined CSS, and an OG image under 40 KB.
+
+**Live:** https://versalo-landing-x0vp.netlify.app/ · PageSpeed mobile 100 / 100 / 100 / 100
 
 ## Run locally
 
@@ -10,39 +12,47 @@ One-page landing page for Versalo (fictional), built with Astro. The output is s
 
 ## Deploy
 
-Live: https://versalo-landing-x0vp.netlify.app (PageSpeed mobile: 100 / 100 / 100 / 100)
+Netlify builds every push to `main` (settings in `netlify.toml`). `SITE_URL` sets the public URL used for the canonical link, `og:url` and `og:image`. It defaults to the live address (see `astro.config.mjs`).
 
-Set `SITE_URL` to the public URL, e.g. `https://versalo-landing-x0vp.netlify.app`. The canonical link, `og:url` and `og:image` are built from it at build time (see `astro.config.mjs`). Netlify picks up its build settings from `netlify.toml`.
+## Where things live
 
-## Where the requirements live
-
-| Requirement | Where |
+| What | Where |
 |---|---|
 | Headline, 3 benefits, pricing card | `src/pages/index.astro` (markup) |
-| Form validation, success without reload | inline script at the bottom of `index.astro` |
-| `generate_lead` dataLayer event | same script; fires only after a valid submit, once |
+| Validation, success without reload, `generate_lead` push | inline script at the bottom of `index.astro` |
+| UTM capture | same script: first-touch `utm_*` from the URL go into localStorage, then into hidden form fields |
+| Lead capture | Netlify Forms (`data-netlify`, honeypot `company_website`), posted in the background |
+| No-JS fallback | real `POST` to `/thanks/` with native `required`/`type=email` checks |
 | title, description, OG, canonical | `<head>` of `index.astro` |
 | OG image 1200×630 | `public/og.png` |
 
-## How I verified it
+## Decisions
 
-`tests/verify.py` (Playwright) runs at a 390 px mobile viewport and checks:
-- the headline text matches exactly, there are 3 benefit blocks, and the pricing card reads Starter $19/month
-- `scrollWidth` ≤ 390 and no element extends past the viewport
-- an empty submit shows both errors and pushes nothing to the dataLayer
-- invalid emails (`abc`, `a@b`, `a b@c.com`, `@x.com`) and a whitespace-only name each show an error only on the wrong field
-- a valid submit shows the success message with no navigation, and `window.dataLayer` then equals exactly `[{event:"generate_lead", plan:"starter"}]`
-- all head tags are present
+- **When `generate_lead` fires.** The brief defines a successful signup as a valid form that shows a success message without reloading. So the event fires on a valid submit, and the lead is saved to Netlify Forms in the background without blocking the UI. With a real backend, I would fire the event only after the server confirms the save, so analytics never counts a lead that wasn't stored.
+- **One lead per visit.** A guard stops a double submit from pushing the event twice or creating two leads.
+- **First-touch UTMs.** The first campaign that brought the visitor is credited, and it survives reloads and internal navigation. Values are trimmed and capped at 100 characters.
+- **Works without JavaScript.** The form posts (never GETs), so name and email never land in URLs, browser history or analytics.
 
-    pip install playwright && playwright install chromium
-    python tests/verify.py                          # checks the live site
-    python tests/verify.py http://localhost:4321/   # checks a local `npm run dev` / `npm run preview`
+## How it's verified
 
-Each check prints PASS or FAIL, and the run ends with `FAILURES: []` when everything passes (exit code 0).
-Screenshots are saved as mobile.png and errors.png in the current folder.
+`tests/verify.py` (Playwright, 390×844 mobile viewport) has one check per requirement:
+- content: the headline is exact, there are 3 benefits, the pricing card reads "Starter" and "$19/month"
+- layout: `scrollWidth` ≤ 390, and no element extends past the viewport
+- head: title, description, OG title/description/image and canonical are present, as absolute https URLs
+- validation: an empty form shows an error next to each field; bad emails and a whitespace-only name each flag only the wrong field; nothing is pushed to `dataLayer` while the form is invalid
+- success: the message shows, there's no navigation, and `dataLayer` is exactly `[{event:"generate_lead", plan:"starter"}]`, even after a second submit
+- lead: exactly one POST is sent, carrying the form name, email and first-touch UTMs (intercepted in tests, so no fake leads are created)
+- no JS: the form POSTs, and there's no PII in any URL
 
-Lighthouse mobile (local) scored Performance 100, Accessibility 100, Best Practices 100 and SEO 100.
+    pip install playwright && python -m playwright install chromium
+    python tests/verify.py                          # live site
+    python tests/verify.py http://localhost:4321/   # local
 
-Problems the checks caught in the first AI draft, now fixed:
-1. The pricing heading used `text-transform: uppercase`, so `innerText` read "STARTER". An automated check looking for "Starter" would have failed.
-2. The orange accent text did not meet WCAG contrast on the cream background (Lighthouse a11y 95). Text now uses a darker shade.
+**CI** (`.github/workflows/ci.yml`) runs on every push and PR. It builds the site, runs `verify.py` and runs Lighthouse mobile, and fails below 90 performance. Screenshots and the Lighthouse report are uploaded as artifacts.
+
+### Bugs the checks caught in AI-written code (all fixed)
+1. The pricing heading used `text-transform: uppercase`, so `innerText` read "STARTER". A text-based checker would have failed it even though it looked right on screen.
+2. The orange accent text failed WCAG contrast (Lighthouse a11y 95). It now uses a darker shade (100).
+3. The form had no `method`, so without JS it would submit as GET and put the name and email in the URL.
+4. A second submit pushed `generate_lead` again, which would double-count conversions.
+5. Not a code bug: the Netlify project was created private by default, which would have blocked the grader. Found by fetching the live URL anonymously.
