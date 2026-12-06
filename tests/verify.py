@@ -53,6 +53,11 @@ with sync_playwright() as p:
         canonical: document.querySelector('link[rel=canonical]')?.href })''')
     check(all(head.values()), f'title, description, OG title/description/image, canonical present {head}')
     check(head['og_image'].startswith('https://') and head['canonical'].startswith('https://'), 'canonical and og:image are absolute https URLs')
+    if urlparse(URL).hostname not in ('localhost', '127.0.0.1'):
+        host = urlparse(URL).hostname
+        check(urlparse(head['canonical']).hostname == host, f'canonical points at this site ({host}), not another domain')
+        og_status = ctx.request.get(head['og_image']).status
+        check(og_status == 200, f'og:image actually loads (HTTP {og_status})')
     check(pg.evaluate('document.getElementById("signup-form").method') == 'post', 'form method is POST (no PII in URLs if JS fails)')
     pg.screenshot(path='mobile.png', full_page=True)
 
@@ -71,6 +76,8 @@ with sync_playwright() as p:
     check(pg.inner_text('#name-error') != '' and pg.inner_text('#email-error') == '', 'whitespace-only name -> error on name only')
     pg.screenshot(path='errors.png', clip={'x': 0, 'y': pg.locator('#signup-form').bounding_box()['y'], 'width': 390, 'height': 420})
     check(pg.evaluate('window.dataLayer.length') == 0, 'still no dataLayer push after invalid attempts')
+    pg.fill('#name', 'Taras')
+    check(pg.inner_text('#name-error') == '', 'an error clears as soon as the field is fixed')
     ctx.close()
 
     # ---------- success, dataLayer, UTM attribution, lead payload ----------
@@ -93,7 +100,8 @@ with sync_playwright() as p:
     pg.fill('#name', 'Taras')
     pg.fill('#email', 'taras@shop.com')
     pg.click('button[type=submit]')
-    check(pg.is_visible('#signup-success'), 'valid form shows the success message')
+    check(pg.is_visible('#signup-success') and 'Taras' in pg.inner_text('#signup-success'), 'valid form shows the success message')
+    check(pg.evaluate('document.activeElement.id') == 'signup-success', 'focus moves to the success message')
     check(not navs, 'no page reload on success')
     pg.evaluate('document.forms.signup.requestSubmit()')  # try a second submit
     dl = pg.evaluate('window.dataLayer')

@@ -115,7 +115,7 @@ const benefits = [
             <p class="error" id="email-error" aria-live="polite"></p>
           </div>
           <button class="btn" type="submit">Sign up</button>
-          <p class="success" id="signup-success" role="status" hidden>
+          <p class="success" id="signup-success" role="status" tabindex="-1" hidden>
             Thanks! You're on the Starter plan. Check your inbox to connect your store.
           </p>
         </form>
@@ -167,19 +167,29 @@ const benefits = [
           else input.removeAttribute('aria-invalid');
         }
 
-        function validate() {
-          var ok = true;
-          if (!nameInput.value.trim()) {
-            setError(nameInput, 'Please enter your name.');
-            ok = false;
-          } else setError(nameInput, '');
-
-          if (!EMAIL_RE.test(emailInput.value.trim())) {
-            setError(emailInput, 'Please enter a valid email address.');
-            ok = false;
-          } else setError(emailInput, '');
+        function validateName() {
+          var ok = nameInput.value.trim() !== '';
+          setError(nameInput, ok ? '' : 'Please enter your name.');
           return ok;
         }
+
+        function validateEmail() {
+          var v = emailInput.value.trim();
+          var msg = v === '' ? 'Please enter your email.'
+            : !EMAIL_RE.test(v) ? 'Please enter a valid email, like you@store.com.' : '';
+          setError(emailInput, msg);
+          return msg === '';
+        }
+
+        function validate() {
+          var nameOk = validateName();
+          var emailOk = validateEmail();
+          return nameOk && emailOk;
+        }
+
+        // Once a field has shown an error, re-check it as the user types so the error clears immediately.
+        nameInput.addEventListener('input', function () { if (nameInput.getAttribute('aria-invalid')) validateName(); });
+        emailInput.addEventListener('input', function () { if (emailInput.getAttribute('aria-invalid')) validateEmail(); });
 
         var submitted = false;
         form.addEventListener('submit', function (e) {
@@ -197,7 +207,9 @@ const benefits = [
           window.dataLayer = window.dataLayer || [];
           window.dataLayer.push({event: "generate_lead", plan: "starter"});
           form.querySelectorAll('input, button').forEach(function (el) { el.disabled = true; });
+          success.textContent = 'Thanks, ' + nameInput.value.trim() + '! Check your inbox to connect your store.'; // textContent: no HTML injection
           success.hidden = false;
+          success.focus(); // move screen readers and keyboard users to the result
 
           // Save the lead (Netlify Forms) in the background. The brief defines success as a valid submit shown
           // without reload, so the UI does not wait on the network; keepalive lets it finish if the user leaves.
