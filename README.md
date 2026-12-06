@@ -35,7 +35,11 @@ Set `SITE_URL` to the public URL, e.g. `https://versalo-landing-x0vp.netlify.app
 - all head tags are present
 
     pip install playwright && playwright install chromium
-    python tests/verify.py http://localhost:4321/
+    python tests/verify.py                          # checks the live site
+    python tests/verify.py http://localhost:4321/   # checks a local `npm run dev` / `npm run preview`
+
+Each check prints PASS or FAIL, and the run ends with `FAILURES: []` when everything passes (exit code 0).
+Screenshots are saved as mobile.png and errors.png in the current folder.
 
 Lighthouse mobile (local) scored Performance 100, Accessibility 100, Best Practices 100 and SEO 100.
 

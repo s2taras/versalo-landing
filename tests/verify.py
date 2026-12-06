@@ -1,6 +1,6 @@
 import sys
 from playwright.sync_api import sync_playwright
-url=sys.argv[1]; fails=[]
+url=sys.argv[1] if len(sys.argv)>1 else 'https://versalo-landing-x0vp.netlify.app/'; fails=[]
 def check(c,msg):
     print(('PASS ' if c else 'FAIL ')+msg); c or fails.append(msg)
 with sync_playwright() as p:
@@ -13,7 +13,7 @@ with sync_playwright() as p:
     sw=pg.evaluate('document.documentElement.scrollWidth'); check(sw<=390,f'no horizontal scroll at 390 (scrollWidth={sw})')
     wide=pg.evaluate('[...document.querySelectorAll("body *")].filter(e=>e.getBoundingClientRect().right>390.5).map(e=>e.tagName+"."+e.className)')
     check(not wide,f'no element past 390px {wide}')
-    pg.screenshot(path='/home/claude/checks/mobile.png',full_page=True)
+    pg.screenshot(path='mobile.png',full_page=True)
     # empty submit
     pg.click('button[type=submit]')
     check(pg.inner_text('#name-error')!='' and pg.inner_text('#email-error')!='','empty form shows both errors')
@@ -24,7 +24,7 @@ with sync_playwright() as p:
         check(pg.inner_text('#email-error')!='' and pg.inner_text('#name-error')=='',f'invalid email "{bad}" -> error only on email')
     pg.fill('#name','   '); pg.fill('#email','t@shop.com'); pg.click('button[type=submit]')
     check(pg.inner_text('#name-error')!='' and pg.inner_text('#email-error')=='','whitespace name -> error only on name')
-    pg.screenshot(path='/home/claude/checks/errors.png',full_page=False, clip={'x':0,'y':pg.locator('#signup-form').bounding_box()['y'],'width':390,'height':420})
+    pg.screenshot(path='errors.png',full_page=False, clip={'x':0,'y':pg.locator('#signup-form').bounding_box()['y'],'width':390,'height':420})
     nav=[]; pg.on('framenavigated',lambda f: nav.append(f.url))
     pg.fill('#name','Taras'); pg.click('button[type=submit]')
     check(pg.is_visible('#signup-success'),'success message visible')
@@ -34,3 +34,4 @@ with sync_playwright() as p:
     check(all(h.values()),f'head tags present {h}')
     b.close()
 print('FAILURES:',fails)
+sys.exit(1 if fails else 0)
